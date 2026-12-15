@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+build = ["pyinstaller>=6.0"]
 
 [project.scripts]
 gpm = "gpm.cli:main"
