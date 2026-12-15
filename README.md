@@ -1,0 +1,116 @@
+# gpm — Game Performance Monitor
+
+Outil **extrêmement léger** qui tourne en arrière-plan sur un PC de jeu Windows
+(GPU NVIDIA) et :
+
+1. **Phase 1 — observation** : détecte automatiquement vos sessions de jeu et
+   enregistre CPU, RAM, GPU (usage, VRAM, températures, throttling), disque,
+   frametimes, plus les défaillances (crashes, erreurs WHEA, resets du pilote
+   graphique).
+2. **Phase 2 — analyse** : produit un rapport clair par session (constats,
+   goulots d'étranglement, pistes d'amélioration : réglages in-game, Windows,
+   BIOS, logiciels tiers), avec synthèse IA optionnelle via l'API Mistral.
+
+## Pourquoi c'est léger
+
+- Python + `psutil` + `nvidia-ml-py` uniquement (aucun SDK lourd, pas de pandas)
+- Au repos : un seul check du processus au premier plan toutes les 5 s,
+  aucune mesure GPU (0 % CPU, quelques Mo de RAM)
+- En jeu : échantillonnage toutes les 2 s, écritures groupées dans SQLite (WAL)
+- Les frametimes utilisent [PresentMon](https://game.intel.com/us/stories/intel-presentmon/)
+  (ETW, sans injection dans les jeux) s'il est installé — sinon la collecte
+  continue sans FPS
+
+## Installation
+
+Windows 10/11, Python 3.10+ :
+
+```bat
+pip install -e .
+gpm status        :: vérifie config, NVML, PresentMon
+gpm init-config   :: écrit %APPDATA%\gpm\config.toml (optionnel)
+```
+
+Pour les frametimes : téléchargez PresentMon (Intel) et indiquez son chemin
+dans `config.toml` (`[presentmon] exe = "C:\\Tools\\PresentMon.exe"`) ou
+placez-le dans le PATH.
+
+## Utilisation
+
+```bat
+:: Lancer le monitoring en arrière-plan (à démarrer au login, voir ci-dessous)
+gpm monitor
+
+:: Lister les sessions enregistrées
+gpm sessions
+
+:: Rapport de la dernière session (Markdown + HTML dans %APPDATA%\gpm\reports)
+gpm report
+
+:: Rapport d'une session précise ou récapitulatif des 10 dernières
+gpm report 3
+gpm report --last 10
+```
+
+Démarrage automatique : créez un raccourci de
+`pythonw.exe -m gpm monitor` dans
+`shell:startup` (`pythonw` = sans fenêtre console).
+
+## Synthèse IA (optionnelle)
+
+Dans `%APPDATA%\gpm\config.toml` :
+
+```toml
+[analysis]
+llm_enabled = true
+llm_model = "mistral-small-latest"
+# Recommandé : plutôt que de stocker la clé ici :
+#   setx MISTRAL_API_KEY "votre-clé"
+```
+
+Sans clé configurée, tout fonctionne hors-ligne avec le moteur de règles seul.
+
+## Ce qui est mesuré
+
+| Domaine | Métriques |
+|---|---|
+| CPU | usage total et par cœur, fréquence |
+| RAM | usage, swap |
+| GPU (NVML) | usage, VRAM, température, puissance, horloges, throttling |
+| Disque | lecture/écriture Mo/s |
+| Fluidité (PresentMon) | FPS, frametime moyen, 1 % low, jitter |
+| Fiabilité | crashes/hangs (Event 1000/1001/1002), WHEA, TDR pilote GPU (4101) |
+
+## Analyse automatique (moteur de règles)
+
+- GPU-bound (sain) vs goulot CPU
+- Saturation VRAM, pression RAM
+- Températures GPU et throttling thermique/puissance
+- Stutter (1 % low, jitter des frametimes)
+- Écritures disque lourdes en jeu
+- Crashes, resets pilote, erreurs matérielles WHEA
+
+Chaque constat pointe vers des recommandations concrètes de la base
+`analysis/recommendations.py` (réglages in-game, pilotes, DDU, XMP/EXPO,
+cap FPS, airflow, alimentation, etc.).
+
+## Architecture
+
+```
+src/gpm/
+├── monitor.py            boucle arrière-plan (idle 5 s / jeu 2 s)
+├── session.py + winapi.py  détection de session (ctypes Win32)
+├── collectors/           cpu_ram, gpu_nvidia (NVML), disk, presentmon
+├── faults.py             Event Log via wevtutil
+├── storage.py            SQLite (WAL) + rétention
+├── report.py             rapports Markdown + HTML
+└── analysis/             règles, recommandations, synthèse IA optionnelle
+```
+
+## Limites connues
+
+- Windows uniquement (detection Win32, NVML, wevtutil) ; les tests tournent
+  sur n'importe quel OS via mocks
+- PresentMon capture le PID détecté au lancement de session ; un jeu qui
+  relance son processus en cours de session perd le suivi des frametimes
+- Les rapports portent sur une carte GPU (index 0) ; multi-GPU non géré
