@@ -56,6 +56,34 @@ Démarrage automatique : créez un raccourci de
 `pythonw.exe -m gpm monitor` dans
 `shell:startup` (`pythonw` = sans fenêtre console).
 
+## Version exécutable portable (sans installation)
+
+Le dépôt fournit une spec PyInstaller qui produit **un fichier `.exe` unique et
+autonome** (aucune installation de Python requise sur la machine cible) :
+
+```bat
+pip install -e ".[build]"
+pyinstaller build_exe.spec
+```
+
+Résultat dans `dist\` :
+
+| Fichier | Rôle |
+|---|---|
+| `gpm.exe` | CLI console : `status`, `sessions`, `report`, `init-config` |
+| `gpmd.exe` | démon sans fenêtre : équivaut à `gpm monitor` |
+
+Démarrage automatique sans console : raccourci vers `gpmd.exe` dans
+`shell:startup` (ou via le Planificateur de tâches, "Exécuter même si
+l'utilisateur n'est pas connecté" non nécessaire).
+
+Notes :
+- les `.exe` doivent être **compilés sur Windows** pour Windows ;
+- au premier lancement, un exe one-file s'auto-extrait dans un dossier temporaire
+  (~1-2 s), ensuite l'empreinte mémoire est identique à la version installée ;
+- les antivirus signalent parfois à tort les exécutables PyInstaller :
+  si besoin, ajoutez une exclusion pour `gpmd.exe`.
+
 ## Synthèse IA (optionnelle)
 
 Dans `%APPDATA%\gpm\config.toml` :

@@ -4,4 +4,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+build-test/
+dist-test/
+*.spec.bak
 .pytest_cache/
