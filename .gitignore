@@ -8,3 +8,4 @@ build-test/
 dist-test/
 *.spec.bak
 .pytest_cache/
+demo_appdata/

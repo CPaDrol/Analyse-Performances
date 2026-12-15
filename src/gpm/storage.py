@@ -82,13 +82,14 @@ class Store:
         self._conn.commit()
         return int(cur.lastrowid)
 
-    def finalize_session(self, session_id: int, stats: dict) -> None:
+    def finalize_session(self, session_id: int, stats: dict, ended_at: float | None = None) -> None:
         stats = dict(stats)
         meta = stats.pop("meta", None)
         sets = ", ".join(f"{k} = ?" for k in stats)
         self._conn.execute(
             f"UPDATE sessions SET {sets}, ended_at = ?, meta = ? WHERE id = ?",
-            list(stats.values()) + [time.time(), json.dumps(meta) if meta else None, session_id],
+            list(stats.values()) + [ended_at or time.time(),
+                                    json.dumps(meta) if meta else None, session_id],
         )
         self._conn.commit()
 
