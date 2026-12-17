@@ -33,7 +33,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install build dependencies
-        run: pip install -e ".[build]"
+        run: pip install -e ".[build,dev]"
 
       - name: Run tests
         run: python -m pytest tests/ -q
