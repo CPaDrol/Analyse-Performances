@@ -93,8 +93,12 @@ class Store:
         )
         self._conn.commit()
 
-    def list_sessions(self, limit: int | None = None) -> list[sqlite3.Row]:
-        sql = "SELECT * FROM sessions WHERE ended_at IS NOT NULL ORDER BY started_at DESC"
+    def list_sessions(self, limit: int | None = None,
+                      include_open: bool = False) -> list[sqlite3.Row]:
+        sql = "SELECT * FROM sessions"
+        if not include_open:
+            sql += " WHERE ended_at IS NOT NULL"
+        sql += " ORDER BY started_at DESC"
         if limit:
             sql += f" LIMIT {int(limit)}"
         return list(self._conn.execute(sql))

@@ -203,3 +203,104 @@ class TestSessionDetection:
             assert info == GameInfo(exe="mygame.exe", pid=7, reason="known")
         finally:
             session_mod.winapi = original
+
+
+class TestAggregate:
+    def _stats(self, game, fps, cpu=None, gpu=None):
+        return SessionStats(game=game, duration_s=1800.0, avg_fps=fps,
+                            p1_low_fps=fps * 0.9 if fps else None,
+                            cpu_avg=cpu, gpu_avg=gpu)
+
+    def test_recurring_findings_and_counts(self):
+        from gpm.analysis.aggregate import aggregate_game
+        stats = [self._stats("starfield", fps, cpu=95.0, gpu=60.0)
+                 for fps in (50.0, 50.0, 40.0, 40.0)]
+        adv = aggregate_game("starfield", stats)
+        assert adv.session_count == 4
+        assert adv.avg_fps == 45.0
+        assert adv.finding_counts["Goulot d'étranglement CPU"] == 4
+        assert adv.finding_severity["Goulot d'étranglement CPU"] == "warning"
+        assert "cpu_background" in adv.top_recommendation_ids()
+        sev, title, count = adv.priority_findings()[0]
+        assert title == "Goulot d'étranglement CPU" and count == 4 and sev == "warning"
+
+    def test_fps_trend_down(self):
+        from gpm.analysis.aggregate import aggregate_game
+        stats = [self._stats("starfield", fps, cpu=95.0, gpu=60.0)
+                 for fps in (50.0, 50.0, 40.0, 40.0)]
+        adv = aggregate_game("starfield", stats)
+        assert adv.fps_trend_pct is not None
+        assert adv.fps_trend_pct < -2
+
+    def test_healthy_game_has_no_action_plan(self):
+        from gpm.analysis.aggregate import aggregate_game
+        stats = [self._stats("cs2", fps, cpu=45.0, gpu=97.0)
+                 for fps in (240.0, 240.5)]
+        adv = aggregate_game("cs2", stats)
+        assert adv.priority_findings() == []
+        assert adv.top_recommendation_ids() == []
+        assert abs(adv.fps_trend_pct) <= 2
+
+    def test_game_filtering(self):
+        from gpm.analysis.aggregate import aggregate_game
+        stats = [self._stats("cs2", 240.0, cpu=45.0, gpu=97.0),
+                 self._stats("starfield", 47.0, cpu=95.0, gpu=60.0)]
+        adv = aggregate_game("cs2", stats)
+        assert adv.session_count == 1 and adv.avg_fps == 240.0
+
+    def test_collect_session_stats_oldest_first(self, tmp_path):
+        from gpm.analysis.aggregate import collect_session_stats
+        from gpm.storage import Store
+        store = Store(tmp_path / "agg.db")
+        ids = []
+        for i in range(3):
+            ids.append(store.start_session("game", "game.exe", 1, time.time() + i * 3600))
+            store.finalize_session(ids[-1], {"avg_fps": 60.0 + i},
+                                   ended_at=time.time() + i * 3600 + 600)
+        collected = collect_session_stats(store)
+        store.close()
+        assert [s.avg_fps for s in collected] == [60.0, 61.0, 62.0]
+
+
+class TestGui:
+    def _db(self, tmp_path):
+        from gpm.storage import Store
+        db = tmp_path / "gui.db"
+        store = Store(db)
+        sid = store.start_session("starfield", "Starfield.exe", 1, time.time() - 3600)
+        store.finalize_session(sid, {
+            "avg_fps": 47.0, "p1_low_fps": 19.0, "cpu_avg": 93.0,
+            "cpu_max_core_avg": 100.0, "gpu_avg": 61.0,
+        }, ended_at=time.time())
+        store.close()
+        return db
+
+    def test_dashboard_renders_session_and_advice(self, tmp_path):
+        from gpm.gui import GuiApp
+        app = GuiApp(self._db(tmp_path))
+        status, ctype, body = app.route("/")
+        assert status == 200 and ctype.startswith("text/html")
+        assert "starfield" in body
+        assert "Goulot d&#x27;étranglement CPU" in body or "Goulot" in body
+        assert "Plan d&#x27;action" in body or "Plan d'action" in body
+        assert "Fermer les processus" in body
+
+    def test_dashboard_live_session(self, tmp_path):
+        from gpm.gui import GuiApp
+        from gpm.storage import Store
+        db = tmp_path / "live.db"
+        store = Store(db)
+        store.start_session("cs2", "cs2.exe", 2, time.time() - 600)
+        store.close()
+        _, _, body = GuiApp(db).route("/")
+        assert "EN COURS" in body and 'data-live="1"' in body
+
+    def test_unknown_route_404(self, tmp_path):
+        from gpm.gui import GuiApp
+        status, _, _ = GuiApp(self._db(tmp_path)).route("/inconnu")
+        assert status == 404
+
+    def test_cli_parser_has_gui(self):
+        from gpm.cli import build_parser
+        args = build_parser().parse_args(["gui", "--port", "9000"])
+        assert args.command == "gui" and args.port == 9000
