@@ -90,7 +90,7 @@ class TestStorage:
             "disk_write_max_mb_s": 10.0, "cpu_max_core_avg": 70.0,
             "avg_frametime_ms": 16.6, "jitter": 0.1, "sample_count": 5,
             "throttle_seconds": 0.0, "meta": {"presentmon": False},
-        })
+        }, ended_at=time.time() + 5400)
         row = store.get_session(sid)
         assert row is not None
         assert row["game"] == "game"
