@@ -142,6 +142,11 @@ def cmd_status(cfg: Config, args) -> int:
     return 0
 
 
+def cmd_gui(cfg: Config, args) -> int:
+    from .gui import run_gui
+    return run_gui(cfg.resolved_data_dir / "sessions.db", port=args.port)
+
+
 def cmd_init_config(cfg: Config, args) -> int:
     path = write_default_config(Path(args.path) if args.path else None)
     print(f"Config par défaut écrite : {path}")
@@ -166,6 +171,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     st = sub.add_parser("status", help="état de la configuration")
     st.set_defaults(func=cmd_status)
+
+    g = sub.add_parser("gui", help="tableau de bord graphique dans le navigateur")
+    g.add_argument("--port", type=int, default=8765)
+    g.set_defaults(func=cmd_gui)
 
     i = sub.add_parser("init-config", help="écrire un fichier de config par défaut")
     i.add_argument("path", nargs="?", help="chemin cible (défaut : chemin standard)")

@@ -96,6 +96,29 @@ runner Windows de GitHub :
 - pousser un tag `v*` fait la même chose automatiquement
   (`git tag v0.1.0 && git push origin v0.1.0`).
 
+## Interface graphique (tableau de bord)
+
+```bat
+gpm gui
+```
+
+Ouvre un tableau de bord dans votre navigateur (mini-serveur local confiné sur
+`127.0.0.1`, port 8765 par défaut, `--port` pour changer ; fermer le terminal
+ou Ctrl+C pour arrêter). Aucune dépendance supplémentaire.
+
+Contenu :
+
+- **Conseils par jeu** : agrégation de toutes vos sessions d'un même jeu —
+  problèmes récurrents (ex. « goulot CPU sur 3/4 sessions »), tendance de FPS
+  (▲ / ▼), et **plan d'action priorisé** : les recommandations les plus
+  utiles pour ce jeu, triées par fréquence et gravité ;
+- **Historique des sessions** : tableau cliquable (début, durée, FPS, 1% low,
+  CPU, GPU, alertes) ;
+- **Détail des sessions** : cartes par session avec métriques, alertes colorées
+  par gravité et recommandations associées ;
+- bannière **« session en cours »** pendant le jeu, avec rafraîchissement
+  automatique toutes les 15 s.
+
 ## Synthèse IA (optionnelle)
 
 Dans `%APPDATA%\gpm\config.toml` :
