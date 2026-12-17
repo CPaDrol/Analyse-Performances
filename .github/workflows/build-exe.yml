@@ -1,0 +1,79 @@
+name: build-exe
+
+# Compile les exécutables portables Windows (gpm.exe / gpmd.exe) via
+# PyInstaller sur un runner Windows GitHub.
+#
+# Deux déclenchements :
+# - manuel : onglet Actions > build-exe > "Run workflow"
+#     * sans tag  -> artefacts téléchargeables dans la page du run
+#     * avec tag  -> crée aussi une Release et y attache les .exe
+# - automatique : pousser un tag v* (ex: git tag v0.1.0 && git push origin v0.1.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de release (ex: v0.1.0). Laisser vide pour un simple artefact.'
+        required: false
+        default: ''
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build dependencies
+        run: pip install -e ".[build]"
+
+      - name: Run tests
+        run: python -m pytest tests/ -q
+
+      - name: Build executables
+        run: pyinstaller build_exe.spec
+
+      - name: Smoke test gpm.exe
+        run: |
+          dist\gpm.exe --help
+          dist\gpm.exe status
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpm-exe
+          path: |
+            dist/gpm.exe
+            dist/gpmd.exe
+          retention-days: 30
+
+      - name: Determine release tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create release with executables
+        if: steps.tag.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" \
+            dist/gpm.exe dist/gpmd.exe \
+            --title "gpm ${{ steps.tag.outputs.tag }}" \
+            --notes "Exécutables portables Windows, sans installation.
+          - \`gpm.exe\` : console (status, sessions, report, monitor, init-config)
+          - \`gpmd.exe\` : démon de monitoring sans fenêtre (lance \`gpm monitor\`)"

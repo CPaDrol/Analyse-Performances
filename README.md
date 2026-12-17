@@ -84,6 +84,18 @@ Notes :
 - les antivirus signalent parfois à tort les exécutables PyInstaller :
   si besoin, ajoutez une exclusion pour `gpmd.exe`.
 
+### Télécharger les `.exe` sans compiler (GitHub Actions)
+
+Le workflow `.github/workflows/build-exe.yml` compile les deux `.exe` sur un
+runner Windows de GitHub :
+
+- **Onglet Actions > build-exe > Run workflow** : les `.exe` apparaissent en
+  artefact téléchargeable sur la page du run ;
+- en renseignant un tag (ex. `v0.1.0`) dans le champ du même nom, une
+  **Release** est créée avec `gpm.exe` et `gpmd.exe` attachés (page Releases) ;
+- pousser un tag `v*` fait la même chose automatiquement
+  (`git tag v0.1.0 && git push origin v0.1.0`).
+
 ## Synthèse IA (optionnelle)
 
 Dans `%APPDATA%\gpm\config.toml` :
