@@ -32,9 +32,13 @@ known = [
 ]
 
 [presentmon]
-# Enable frametime capture through Intel PresentMon if found on PATH or below.
+# Enable frametime capture (FPS, 1% low) through Intel PresentMon.
 enabled = true
+# Explicit path to PresentMon.exe if you already have it.
 exe = ""
+# If absent, download the official standalone exe (Intel GameTechDev GitHub)
+# into the gpm data directory at the first session.
+auto_download = true
 
 [analysis]
 # Enable optional LLM synthesis through the Mistral API.
@@ -62,6 +66,7 @@ class MonitorConfig:
 class PresentMonConfig:
     enabled: bool = True
     exe: str = ""
+    auto_download: bool = True
 
 
 @dataclass
@@ -121,6 +126,7 @@ def load_config(path: Path | None = None) -> Config:
     cfg.presentmon = PresentMonConfig(
         enabled=bool(pm.get("enabled", cfg.presentmon.enabled)),
         exe=str(pm.get("exe", "")),
+        auto_download=bool(pm.get("auto_download", cfg.presentmon.auto_download)),
     )
     an = raw.get("analysis", {})
     cfg.analysis = AnalysisConfig(

@@ -5,6 +5,8 @@ import argparse
 import logging
 import sys
 import time
+import traceback
+from datetime import datetime
 from pathlib import Path
 
 from .analysis.llm import synthesize
@@ -134,17 +136,47 @@ def cmd_status(cfg: Config, args) -> int:
     except Exception:
         print("GPU NVML  : non détecté")
     try:
-        import shutil
-        pm = cfg.presentmon.exe or shutil.which("PresentMon") or shutil.which("presentmon")
-        print(f"PresentMon: {pm or 'introuvable (frametimes désactivés)'}")
+        from .presentmon_setup import find_presentmon
+        pm = find_presentmon(cfg)
+        if pm:
+            print(f"PresentMon: {pm}")
+        elif cfg.presentmon.auto_download:
+            print("PresentMon: absent — sera téléchargé automatiquement à la "
+                  "première session (ou lancez `gpm setup-presentmon`)")
+        else:
+            print("PresentMon: introuvable (frametimes désactivés)")
     except Exception:
-        pass
+        print("PresentMon: introuvable (frametimes désactivés)")
     return 0
 
 
 def cmd_gui(cfg: Config, args) -> int:
     from .gui import run_gui
     return run_gui(cfg.resolved_data_dir / "sessions.db", port=args.port)
+
+
+def cmd_setup_presentmon(cfg: Config, args) -> int:
+    from .presentmon_setup import download_presentmon, find_presentmon
+    found = find_presentmon(cfg)
+    if found:
+        print(f"PresentMon déjà disponible : {found}")
+        return 0
+    if not cfg.presentmon.auto_download:
+        print("auto_download est désactivé ; installez PresentMon manuellement "
+              "(https://github.com/GameTechDev/PresentMon/releases) et renseignez "
+              "[presentmon] exe dans le fichier de config.")
+        return 1
+    dest = cfg.resolved_data_dir / "PresentMon"
+    print("Téléchargement de PresentMon (Intel GameTechDev)...")
+    downloaded = download_presentmon(dest)
+    if downloaded is None:
+        print("Échec du téléchargement. Téléchargez-le manuellement depuis "
+              "https://github.com/GameTechDev/PresentMon/releases (v1.7.1, "
+              "'PresentMon-1.7.1-x64.exe') et renseignez [presentmon] exe dans "
+              "le fichier de config.")
+        return 1
+    print(f"Installé : {downloaded}")
+    return 0
 
 
 def cmd_init_config(cfg: Config, args) -> int:
@@ -176,10 +208,42 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--port", type=int, default=8765)
     g.set_defaults(func=cmd_gui)
 
+    pm_cmd = sub.add_parser("setup-presentmon",
+                            help="télécharger/installer PresentMon (FPS, 1% low)")
+    pm_cmd.set_defaults(func=cmd_setup_presentmon)
+
     i = sub.add_parser("init-config", help="écrire un fichier de config par défaut")
     i.add_argument("path", nargs="?", help="chemin cible (défaut : chemin standard)")
     i.set_defaults(func=cmd_init_config)
     return p
+
+
+def _report_crash(cfg: Config, command: str) -> None:
+    """Write the traceback to error.log and keep a frozen console open.
+
+    Without this, an exe that crashes at startup closes its console window
+    instantly and the error is invisible (the 'flashing window' bug).
+    """
+    tb = traceback.format_exc()
+    log_path: Path | None = None
+    try:
+        log_dir = cfg.resolved_data_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / "error.log"
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now().isoformat(timespec='seconds')}] "
+                    f"gpm {command}\n{tb}\n")
+    except OSError:
+        pass
+    print(f"\nERREUR : « gpm {command} » a échoué.")
+    if log_path is not None:
+        print(f"Détails écrits dans : {log_path}")
+    traceback.print_exc()
+    if getattr(sys, "frozen", False):
+        try:
+            input("\nAppuyez sur Entrée pour fermer cette fenêtre...")
+        except (EOFError, OSError):
+            pass
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -187,7 +251,11 @@ def main(argv: list[str] | None = None) -> int:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = build_parser().parse_args(argv)
     cfg = load_config()
-    return args.func(cfg, args)
+    try:
+        return args.func(cfg, args)
+    except Exception:
+        _report_crash(cfg, args.command)
+        return 1
 
 
 if __name__ == "__main__":

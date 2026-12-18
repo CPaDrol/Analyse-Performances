@@ -31,9 +31,10 @@ gpm status        :: vérifie config, NVML, PresentMon
 gpm init-config   :: écrit %APPDATA%\gpm\config.toml (optionnel)
 ```
 
-Pour les frametimes : téléchargez PresentMon (Intel) et indiquez son chemin
-dans `config.toml` (`[presentmon] exe = "C:\\Tools\\PresentMon.exe"`) ou
-placez-le dans le PATH.
+Pour les frametimes (FPS, 1% low) : rien à faire — PresentMon est
+**téléchargé automatiquement** à la première session (`auto_download = true`
+par défaut). Vous pouvez aussi le pré-installer avec `gpm setup-presentmon`,
+ou fournir votre propre chemin via `[presentmon] exe` dans la config.
 
 ## Utilisation
 
@@ -118,6 +119,19 @@ Contenu :
   par gravité et recommandations associées ;
 - bannière **« session en cours »** pendant le jeu, avec rafraîchissement
   automatique toutes les 15 s.
+
+## Dépannage
+
+Si une commande se ferme immédiatement (fenêtre qui clignote), le crash est
+désormais capturé : le message reste affiché à l'écran et le traceback complet
+est écrit dans `%APPDATA%\gpm\error.log`. Joignez ce fichier à un signalement.
+
+- `gpm gui` ne démarre pas : vérifiez `error.log` ; réessayez depuis une
+  invite de commandes (pas un double-clic) pour voir la sortie en direct.
+- Pas de FPS dans les rapports : lancez `gpm setup-presentmon` puis relancez
+  une session ; vérifiez avec `gpm status`.
+- Antivirus : les exécutables PyInstaller sont parfois signalés à tort ;
+  ajoutez une exclusion pour `gpm.exe` / `gpmd.exe` / `PresentMon-1.7.1-x64.exe`.
 
 ## Synthèse IA (optionnelle)
 

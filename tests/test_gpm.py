@@ -304,3 +304,72 @@ class TestGui:
         from gpm.cli import build_parser
         args = build_parser().parse_args(["gui", "--port", "9000"])
         assert args.command == "gui" and args.port == 9000
+
+
+class TestCrashLog:
+    def test_report_crash_writes_error_log(self, tmp_path):
+        import gpm.cli as cli_mod
+        from gpm.config import Config
+        cfg = Config(data_dir=tmp_path)
+        try:
+            raise RuntimeError("boom diagnostic")
+        except RuntimeError:
+            cli_mod._report_crash(cfg, "gui")
+        log = (tmp_path / "error.log").read_text(encoding="utf-8")
+        assert "gpm gui" in log and "boom diagnostic" in log
+
+    def test_main_returns_1_on_command_failure(self, tmp_path, monkeypatch):
+        import gpm.cli as cli_mod
+        from gpm.config import Config
+        cfg = Config(data_dir=tmp_path)
+
+        def boom(cfg, args):
+            raise RuntimeError("kaput")
+
+        class Args:
+            func = staticmethod(boom)
+            command = "gui"
+        monkeypatch.setattr(cli_mod, "load_config", lambda: cfg)
+        monkeypatch.setattr(cli_mod, "build_parser",
+                            lambda: type("P", (), {"parse_args": lambda self, a=None: Args})())
+        assert cli_mod.main(["gui"]) == 1
+        assert "kaput" in (tmp_path / "error.log").read_text(encoding="utf-8")
+
+
+class TestPresentMonSetup:
+    def test_find_presentmon_explicit_path(self, tmp_path):
+        from gpm.config import PresentMonConfig
+        from gpm.presentmon_setup import find_presentmon
+
+        class Cfg:
+            presentmon = PresentMonConfig(exe=str(tmp_path / "missing.exe"))
+        assert find_presentmon(Cfg()) is None
+        exe = tmp_path / "PresentMon.exe"
+        exe.write_text("x")
+        Cfg.presentmon = PresentMonConfig(exe=str(exe))
+        assert find_presentmon(Cfg()) == str(exe)
+
+    def test_ensure_returns_none_off_windows_when_not_found(self, tmp_path, monkeypatch):
+        import sys as _sys
+        from gpm.config import Config
+        from gpm.presentmon_setup import ensure_presentmon
+        if _sys.platform == "win32":
+            return
+        cfg = Config(data_dir=tmp_path)
+        monkeypatch.delenv("APPDATA", raising=False)
+        assert ensure_presentmon(cfg) is None
+
+    def test_cli_parser_has_setup_presentmon(self):
+        from gpm.cli import build_parser
+        args = build_parser().parse_args(["setup-presentmon"])
+        assert args.command == "setup-presentmon"
+
+    def test_config_auto_download(self, tmp_path):
+        from gpm.config import load_config
+        p = tmp_path / "config.toml"
+        p.write_text("[presentmon]\nauto_download = false\n", encoding="utf-8")
+        cfg = load_config(p)
+        assert cfg.presentmon.auto_download is False
+        p2 = tmp_path / "empty.toml"
+        p2.write_text("", encoding="utf-8")
+        assert load_config(p2).presentmon.auto_download is True

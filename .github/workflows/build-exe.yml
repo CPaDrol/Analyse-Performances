@@ -46,6 +46,25 @@ jobs:
           dist\gpm.exe --help
           dist\gpm.exe status
 
+      - name: Smoke test gpm.exe gui (dashboard must serve on Windows)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\gpm.exe" -ArgumentList "gui","--port","8799" -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 8
+          try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:8799" -UseBasicParsing -TimeoutSec 10
+            if ($r.StatusCode -ne 200) { throw "dashboard returned $($r.StatusCode)" }
+            Write-Host "gui OK ($($r.Content.Length) octets)"
+          } catch {
+            if (Test-Path "$env:APPDATA\gpm\error.log") {
+              Write-Host "--- error.log ---"; Get-Content "$env:APPDATA\gpm\error.log"
+            }
+            Get-Process gpm -ErrorAction SilentlyContinue | Format-List
+            throw "gpm gui n'a pas démarré : $($_.Exception.Message)"
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
