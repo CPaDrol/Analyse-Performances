@@ -18,10 +18,11 @@ log = logging.getLogger("gpm")
 
 
 class SessionState:
-    def __init__(self, info: GameInfo, started_at: float) -> None:
+    def __init__(self, info: GameInfo, started_at: float, pm_exe: str | None = None) -> None:
         self.info = info
         self.started_at = started_at
         self.last_seen = started_at
+        self.pm_exe = pm_exe
         self.buffer: list[Sample] = []
         self.gpu: GpuNvidiaCollector | None = None
         self.cpu_ram: CpuRamCollector | None = None
@@ -99,14 +100,22 @@ def run_monitor(cfg: Config, store: Store, stop_check=None) -> None:  # noqa: C9
             if info is None:
                 time.sleep(mon.idle_interval)
                 continue
+            pm_exe = None
+            if cfg.presentmon.enabled:
+                try:
+                    from .presentmon_setup import ensure_presentmon
+                    pm_exe = ensure_presentmon(cfg)
+                except Exception:
+                    log.exception("presentmon setup failed")
             session_id = store.start_session(info.exe, info.exe, info.pid, time.time())
-            state = SessionState(info, time.time())
+            state = SessionState(info, time.time(), pm_exe)
             state.cpu_ram = CpuRamCollector()
             state.gpu = GpuNvidiaCollector()
             state.disk = DiskCollector()
             if cfg.presentmon.enabled:
-                state.presentmon = PresentMonCapture(cfg.presentmon.exe, info.pid)
-            log.info("session started: %s (pid %s, %s)", info.exe, info.pid, info.reason)
+                state.presentmon = PresentMonCapture(pm_exe or "", info.pid)
+            log.info("session started: %s (pid %s, %s, frametimes: %s)",
+                     info.exe, info.pid, info.reason, "on" if state.presentmon else "off")
 
         tick_start = time.time()
         s = Sample.now()
@@ -136,6 +145,11 @@ def run_monitor(cfg: Config, store: Store, stop_check=None) -> None:  # noqa: C9
         info = detector.detect()
         if info is not None:
             state.last_seen = time.time()
+            if state.presentmon is not None and (
+                    not state.presentmon.running or info.pid != state.info.pid):
+                state.presentmon.stop()
+                state.presentmon = PresentMonCapture(state.pm_exe or "", info.pid)
+                state.info = info
         elif time.time() - state.last_seen > mon.grace_seconds:
             end_session()
             continue
